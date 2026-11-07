@@ -1,0 +1,6 @@
+{
+  "TimeoutSeconds": 6,
+  "FadeOutMs": 3000,
+  "FadeInMs": 500,
+  "DeviceFilter": ""
+}
