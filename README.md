@@ -18,6 +18,7 @@ Made for the **Lenovo Legion 7 (15ASH11)**, where neither Lenovo Legion Space no
 - Tray icon to pause or exit
 - Picks up brightness changes you make yourself in Windows Settings
 - No admin rights, no drivers, no third-party software – plain PowerShell
+- Optional extra for Legion laptops: **power button LED auto-off** – see [Power button LED](#power-button-led-optional)
 
 ## Requirements
 
@@ -75,19 +76,35 @@ The script watches the idle time (`GetLastInputInfo`) and animates the brightnes
 
 **The important detail:** writing only the per-device value is *not* applied live – Windows only picks it up while the Dynamic Lighting settings page is open. Writing the **global value as well** makes Windows apply the change immediately. As far as we know this is not documented anywhere.
 
+## Power button LED (optional)
+
+On Legion laptops the power button LED shows the power mode (blue = Quiet, white = Balance, red = Performance, purple = Custom) and is always on. The extra script in [`power-led/`](power-led) switches it **off 3 s after logon**. After every **Fn + Q** mode change it lights up briefly in the new mode's color and goes off again after 3 s.
+
+- Run **`power-led\install.bat`** and confirm the admin prompt (UAC). The LED is controlled through Lenovo's WMI interface, which needs admin rights. The script starts at every logon via the scheduled task **"PowerLedAutoOff"** (highest privileges, no window).
+- `power-led\settings.json`: `OffDelaySeconds` (default 3), `OnLevel` (brightness of the flash, 2–4), `OffLevel` (1 = off).
+- `power-led\uninstall.bat` removes the task and turns the LED back on.
+- Log file: `%LOCALAPPDATA%\PowerLedAutoOff\log.txt`
+
+How it works: `LENOVO_GAMEZONE_DATA.GetSmartFanMode` is polled every 250 ms to detect the mode change. The LED is `LENOVO_LIGHTING_METHOD.Set_Lighting_Current_Status` with `Lighting_ID = 4`; brightness level **1 turns it off**, 4 is full brightness (level 0 is ignored by the firmware). Every 2 s the script checks whether the firmware switched the LED back on (e.g. after sleep).
+
+> Lenovo Legion Toolkit and Legion Space also control the LED and override the script. On our machine it only works with both uninstalled.
+
 ## Limitations / known issues
 
 - **Workaround, not an official API.** It relies on undocumented Windows behaviour and may break with a future Windows update.
 - **Tested only on a Lenovo Legion 7 15ASH11** (RGB keyboard, HID LampArray `048D:C115`). Reports from other laptops are very welcome.
-- **Lock screen:** When the PC is locked, Windows seems to hand the keyboard back to the device's own (firmware) lighting, so the script cannot switch it off there. Possible workaround on Legion laptops: set the lighting design in Legion Space to **"Off"** – Windows still controls the keyboard while you are logged in. *(Not yet confirmed.)*
-- **Power button LED** (Legion): it is not part of Dynamic Lighting and can't be controlled by this script. If it stays on, check whether **Lenovo Legion Toolkit** is installed – on our machine the LED only went off after uninstalling Legion Toolkit.
-- Direct LampArray HID commands and Lenovo WMI lighting calls were tried as alternatives and were ignored by the firmware on this model.
+- **Quiet mode (blue) on battery:** the Legion firmware switches the keyboard backlight off when you change to Quiet mode while running on battery. With the charger connected it stays on. Press **Fn + Space** once to switch it back on – after that the auto-dim works normally until the next mode change. Fn + Space is handled inside the firmware; we found no way to do the same from software (tried: Lenovo lighting ID 0, toggling Dynamic Lighting, `SetLightControlOwner`).
+- **Lock screen:** When the PC is locked, Windows seems to hand the keyboard back to the device's own (firmware) lighting, so the script cannot switch it off there.
+- **Effects saved by vendor tools persist:** a lighting effect set in Legion Toolkit / Legion Space (e.g. "pulse") can stay stored in the keyboard firmware after uninstalling the app and make the backlight drop out every few seconds. Fix: reinstall the app, set the lighting to a static / always-on effect, uninstall it again.
+- Direct LampArray HID commands were tried as an alternative and were ignored by the firmware on this model.
 
 ## Troubleshooting
 
 - **Nothing happens:** check `%LOCALAPPDATA%\KeyboardAutoDim\log.txt`. Make sure Dynamic Lighting is enabled for the keyboard and the Windows controller is at the top of *Background light control*.
 - **Light goes off but vendor colors appear / flicker:** another app (Legion Space, Armoury Crate, OpenRGB, …) is taking over the lighting. Move the Windows controller to the top.
-- **Remove everything:** run `uninstall.bat`, then delete the folder.
+- **Backlight drops out every few seconds, even with the script paused:** an effect stored in the firmware – see *Effects saved by vendor tools persist* above.
+- **Keyboard stays dark in Quiet mode:** you are on battery – press Fn + Space (see above).
+- **Remove everything:** run `uninstall.bat` (and `power-led\uninstall.bat` if installed), then delete the folder.
 
 ## License
 
@@ -114,8 +131,17 @@ Fertig – das Skript läuft unsichtbar im Hintergrund und startet bei jeder Anm
 
 `settings.json` bearbeiten (Wartezeit, Ausblenddauer …) und `restart.bat` starten. Entfernen mit `uninstall.bat`.
 
+### Power-Knopf-LED (optional)
+
+Im Ordner [`power-led/`](power-led) liegt ein Zusatz für Legion-Laptops: Die Power-LED geht **3 s nach der Anmeldung aus**. Bei jedem Moduswechsel mit **Fn + Q** leuchtet sie kurz in der Farbe des neuen Modus auf und geht nach 3 s wieder aus.
+
+- **`power-led\install.bat`** starten und die Admin-Abfrage bestätigen (die LED lässt sich nur mit Admin-Rechten über Lenovos WMI ansprechen). Gestartet wird über die geplante Aufgabe **„PowerLedAutoOff“** bei jeder Anmeldung.
+- Einstellungen in `power-led\settings.json`, Entfernen mit `power-led\uninstall.bat`.
+- Legion Toolkit und Legion Space steuern die LED ebenfalls und überschreiben den Zusatz – bei uns funktioniert es nur, wenn beide deinstalliert sind.
+
 ### Bekannte Einschränkungen
 
 - Workaround über undokumentiertes Windows-Verhalten – kann durch Windows-Updates kaputtgehen.
-- **Gesperrter PC:** Beim Sperren gibt Windows die Beleuchtung an die Tastatur-Firmware zurück. Mögliche Abhilfe: in Legion Space das Beleuchtungsdesign **„Aus“** wählen (noch nicht bestätigt).
-- **Power-Knopf-LED:** wird nicht gesteuert. Bei uns ging sie erst aus, nachdem **Lenovo Legion Toolkit deinstalliert** wurde.
+- **Leiser Modus (blau) im Akkubetrieb:** Die Firmware schaltet die Tastaturbeleuchtung beim Wechsel in den leisen Modus ab, wenn kein Netzteil angeschlossen ist. Einmal **Fn + Leertaste** drücken, dann läuft das Auto-Aus wieder bis zum nächsten Moduswechsel. Per Software ließ sich das nicht nachbilden.
+- **Gesperrter PC:** Beim Sperren gibt Windows die Beleuchtung an die Tastatur-Firmware zurück, dort bleibt sie an.
+- **Gespeicherte Effekte:** Ein Effekt aus Legion Toolkit / Legion Space (z. B. „Pulsieren“) kann nach dem Deinstallieren in der Firmware bleiben und die Beleuchtung alle paar Sekunden kurz aussetzen lassen. Abhilfe: App neu installieren, Beleuchtung auf statisch / dauerhaft stellen, App wieder deinstallieren.

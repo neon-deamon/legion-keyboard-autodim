@@ -1,0 +1,5 @@
+{
+  "OffDelaySeconds": 3,
+  "OnLevel": 4,
+  "OffLevel": 1
+}
